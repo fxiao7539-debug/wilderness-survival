@@ -1,0 +1,1362 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="data:," />
+    <title>生存游戏 · 荒野求生</title>
+    <style>
+      :root{
+        --panel: rgba(24, 20, 14, .88);
+        --panel-line: rgba(255, 196, 110, .35);
+        --ink: #f5ead6;
+        --ink-dim: #c9b894;
+        --accent: #ffb340;
+        --hp: #e5484d;
+        --food: #f08c2e;
+        --stam: #57b25e;
+      }
+      * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+      html, body { height: 100%; }
+      body {
+        margin: 0; overflow: hidden; background: #101408;
+        font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+        color: var(--ink); user-select: none; -webkit-user-select: none;
+        touch-action: none;
+      }
+      button { font-family: inherit; min-height: 2.25rem; cursor: pointer; }
+      #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+      /* ---------- HUD ---------- */
+      #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+      #hud .clickable { pointer-events: auto; }
+
+      #stats {
+        position: absolute; top: max(10px, env(safe-area-inset-top)); left: 10px;
+        background: var(--panel); border: 1px solid var(--panel-line); border-radius: 12px;
+        padding: 10px 12px; width: 218px; backdrop-filter: blur(3px);
+      }
+      .bar-row { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+      .bar-row .ic { width: 20px; text-align: center; font-size: 15px; flex: none; }
+      .bar { flex: 1; height: 13px; background: rgba(0,0,0,.55); border-radius: 7px; overflow: hidden; border: 1px solid rgba(255,255,255,.14); }
+      .bar > i { display: block; height: 100%; border-radius: 7px; transition: width .18s ease; }
+      #hpFill { background: var(--hp); }
+      #foodFill { background: var(--food); }
+      #stamFill { background: var(--stam); }
+      .bar-num { font-size: 12px; width: 30px; text-align: right; color: #e8dcc2; font-variant-numeric: tabular-nums; }
+
+      #clockBox {
+        position: absolute; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+        background: var(--panel); border: 1px solid var(--panel-line); border-radius: 999px;
+        padding: 7px 18px; text-align: center; min-width: 168px;
+      }
+      #clockBox .day { font-weight: 900; font-size: 16px; letter-spacing: .06em; }
+      #clockBox .phase { font-size: 12px; color: #ffd9a0; margin-top: 1px; }
+      #dayBar { height: 5px; background: rgba(0,0,0,.5); border-radius: 3px; margin-top: 6px; overflow: hidden; }
+      #dayBar > i { display: block; height: 100%; background: #ffd76a; width: 0%; }
+
+      #topBtns { position: absolute; top: max(10px, env(safe-area-inset-top)); right: 10px; display: flex; gap: 8px; }
+      .icon-btn {
+        width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--panel-line);
+        background: var(--panel); color: var(--ink); font-size: 20px; display: grid; place-items: center;
+      }
+      .icon-btn:active { transform: scale(.94); }
+      #miniWrap {
+        position: absolute; top: 62px; right: 10px; border-radius: 12px; overflow: hidden;
+        border: 1px solid var(--panel-line); background: #1c2413;
+      }
+      #minimap { display: block; width: 118px; height: 92px; }
+
+      #objective {
+        position: absolute; top: 118px; left: 10px; max-width: 250px;
+        background: var(--panel); border: 1px solid var(--panel-line); border-radius: 12px; padding: 9px 12px;
+        font-size: 13px; line-height: 1.55;
+      }
+      #objective b { color: var(--accent); }
+
+      #toast {
+        position: absolute; left: 50%; bottom: 128px; transform: translateX(-50%) translateY(8px);
+        background: rgba(20,16,10,.92); border: 1px solid var(--panel-line); color: #ffe9bd;
+        padding: 8px 18px; border-radius: 999px; font-size: 14px; opacity: 0; transition: all .25s ease;
+        white-space: nowrap; max-width: 92vw; overflow: hidden; text-overflow: ellipsis;
+      }
+      #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+      #hurtFlash { position: fixed; inset: 0; background: radial-gradient(ellipse at center, transparent 55%, rgba(200,20,20,.45) 100%); opacity: 0; pointer-events: none; z-index: 6; transition: opacity .12s; }
+
+      /* ---------- Hotbar ---------- */
+      #hotbar {
+        position: absolute; left: 50%; bottom: max(10px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+        display: flex; gap: 7px; pointer-events: auto;
+      }
+      .slot {
+        width: 56px; height: 56px; border-radius: 12px; border: 2px solid rgba(255,255,255,.18);
+        background: rgba(22,18,12,.88); color: var(--ink); position: relative;
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0;
+        padding: 2px;
+      }
+      .slot .emo { font-size: 23px; line-height: 1.1; }
+      .slot .nm { font-size: 10px; color: #d8c9a6; line-height: 1.1; }
+      .slot .cnt {
+        position: absolute; top: -6px; right: -6px; background: var(--accent); color: #241a05;
+        font-size: 11px; font-weight: 900; min-width: 19px; height: 19px; border-radius: 10px;
+        display: grid; place-items: center; padding: 0 4px; border: 1px solid #7a5510;
+      }
+      .slot.sel { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(255,179,64,.35), 0 4px 14px rgba(0,0,0,.4); }
+      .slot .key { position: absolute; bottom: 2px; left: 5px; font-size: 9px; color: rgba(255,255,255,.45); }
+
+      /* ---------- Panels ---------- */
+      .panel {
+        position: fixed; z-index: 20; top: 50%; left: 50%; transform: translate(-50%,-50%);
+        width: min(430px, 94vw); max-height: 86vh; overflow-y: auto;
+        background: #211a10; border: 1px solid var(--panel-line); border-radius: 16px;
+        padding: 18px; box-shadow: 0 18px 50px rgba(0,0,0,.6); display: none;
+      }
+      .panel.open { display: block; }
+      .panel h2 { margin: 0 0 4px; font-size: 19px; }
+      .panel .sub { color: #c9b894; font-size: 12.5px; margin-bottom: 12px; }
+      .panel .closeX {
+        position: absolute; top: 10px; right: 10px; width: 38px; height: 38px; border-radius: 10px;
+        background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.15); color: var(--ink); font-size: 17px;
+      }
+      .recipe {
+        display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,.045);
+        border: 1px solid rgba(255,255,255,.09); border-radius: 12px; padding: 10px 12px; margin-bottom: 9px;
+      }
+      .recipe .emo { font-size: 27px; width: 38px; text-align: center; flex: none; }
+      .recipe .info { flex: 1; min-width: 0; }
+      .recipe .info b { font-size: 15px; }
+      .recipe .info .need { font-size: 12px; color: #cdbd97; margin-top: 2px; }
+      .recipe .info .desc { font-size: 12px; color: #9d8f6f; margin-top: 1px; }
+      .recipe button {
+        flex: none; border: none; border-radius: 10px; padding: 0 15px; font-weight: 700; font-size: 14px;
+        background: var(--accent); color: #241a05;
+      }
+      .recipe button:disabled { background: #4a4232; color: #8d8168; cursor: not-allowed; }
+      .inv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+      .inv-item { background: rgba(255,255,255,.045); border: 1px solid rgba(255,255,255,.09); border-radius: 12px; padding: 10px 6px; text-align: center; }
+      .inv-item .emo { font-size: 26px; }
+      .inv-item .nm { font-size: 12.5px; margin-top: 3px; }
+      .inv-item .ct { font-size: 12px; color: var(--accent); font-weight: 700; }
+
+      /* ---------- Overlays ---------- */
+      .overlay {
+        position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center;
+        background: rgba(8, 10, 5, .55); padding: 16px;
+      }
+      .overlay.hidden { display: none; }
+      .card {
+        width: min(480px, 94vw); background: #221b10; border: 1px solid var(--panel-line); border-radius: 20px;
+        padding: 26px 24px; text-align: center; box-shadow: 0 24px 60px rgba(0,0,0,.65); max-height: 92vh; overflow-y: auto;
+      }
+      .card h1 { margin: 0 0 4px; font-size: 34px; font-weight: 900; letter-spacing: .04em; }
+      .card h1 .leaf { color: #7ec850; }
+      .card .tag { color: #ffd9a0; font-size: 14px; margin-bottom: 14px; }
+      .howto { text-align: left; font-size: 13.5px; line-height: 1.75; background: rgba(255,255,255,.045); border-radius: 12px; padding: 12px 16px; margin: 0 0 18px; }
+      .howto b { color: var(--accent); }
+      .big-btn {
+        border: none; border-radius: 14px; background: #e8930c; color: #fff8ea; font-size: 19px; font-weight: 900;
+        padding: 14px 44px; box-shadow: 0 8px 22px rgba(232,147,12,.35); letter-spacing: .08em;
+      }
+      .big-btn:active { transform: scale(.97); }
+      .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin: 14px 0 18px; }
+      .stat-cell { background: rgba(255,255,255,.05); border-radius: 12px; padding: 10px; }
+      .stat-cell .v { font-size: 23px; font-weight: 900; color: var(--accent); }
+      .stat-cell .k { font-size: 12px; color: #cdbd97; }
+
+      /* ---------- Touch controls ---------- */
+      #touchUI { position: fixed; inset: 0; z-index: 8; pointer-events: none; display: none; }
+      body.touch #touchUI { display: block; }
+      #joyBase {
+        position: absolute; width: 118px; height: 118px; border-radius: 50%;
+        border: 2px solid rgba(255,255,255,.25); background: rgba(20,16,10,.35); display: none;
+      }
+      #joyKnob {
+        position: absolute; width: 52px; height: 52px; border-radius: 50%;
+        background: rgba(255,220,160,.75); border: 2px solid rgba(0,0,0,.3); display: none;
+      }
+      .touch-btns { position: absolute; right: 14px; bottom: 92px; display: flex; flex-direction: column; gap: 12px; pointer-events: auto; }
+      .tbtn {
+        width: 64px; height: 64px; border-radius: 50%; border: 2px solid rgba(255,255,255,.25);
+        background: rgba(24,20,14,.72); color: #fff; font-size: 26px; display: grid; place-items: center;
+      }
+      .tbtn:active { background: rgba(255,179,64,.5); }
+      .tbtn.small { width: 52px; height: 52px; font-size: 21px; }
+      #placeBtn {
+        position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); pointer-events: auto;
+        display: none; border: none; border-radius: 999px; background: #57b25e; color: #fff;
+        font-size: 16px; font-weight: 900; padding: 12px 30px; box-shadow: 0 8px 20px rgba(0,0,0,.4);
+      }
+      #placeBtn.show { display: block; }
+
+      @media (max-width: 640px) {
+        #stats { width: 158px; padding: 7px 9px; }
+        #stats .bar { height: 11px; }
+        #stats .bar-row .ic { font-size: 13px; width: 17px; }
+        #miniWrap { display: none; }
+        #objective { top: auto; bottom: 150px; max-width: 200px; font-size: 12px; padding: 7px 10px; }
+        .slot { width: 48px; height: 48px; }
+        .slot .emo { font-size: 19px; }
+        #topBtns { gap: 6px; }
+        #topBtns .icon-btn { width: 40px; height: 40px; font-size: 18px; border-radius: 10px; }
+        #clockBox { top: 104px; min-width: 150px; max-width: 78vw; padding: 5px 14px; }
+        #clockBox .day { font-size: 14px; }
+        #clockBox .phase { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        #toast { bottom: 210px; }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+    <div id="hurtFlash"></div>
+
+    <div id="hud">
+      <div id="stats">
+        <div class="bar-row"><span class="ic">❤️</span><div class="bar"><i id="hpFill"></i></div><span class="bar-num" id="hpNum">100</span></div>
+        <div class="bar-row"><span class="ic">🍖</span><div class="bar"><i id="foodFill"></i></div><span class="bar-num" id="foodNum">100</span></div>
+        <div class="bar-row"><span class="ic">⚡</span><div class="bar"><i id="stamFill"></i></div><span class="bar-num" id="stamNum">100</span></div>
+      </div>
+
+      <div id="clockBox">
+        <div class="day"><span id="dayIcon">☀️</span> 第 <span id="dayNum">1</span> 天</div>
+        <div class="phase" id="phaseTxt">清晨 · 抓紧采集，天黑前生起篝火</div>
+        <div id="dayBar"><i id="dayFill"></i></div>
+      </div>
+
+      <div id="topBtns">
+        <button class="icon-btn clickable" id="btnBag" title="背包 (B)">🎒</button>
+        <button class="icon-btn clickable" id="btnCraft" title="合成 (C)">🔨</button>
+        <button class="icon-btn clickable" id="btnSound" title="声音">🔊</button>
+        <button class="icon-btn clickable" id="btnPause" title="暂停">⏸️</button>
+      </div>
+      <div id="miniWrap"><canvas id="minimap" width="236" height="184"></canvas></div>
+
+      <div id="objective">🎯 <b>目标</b>：砍树、敲石头攒材料，天黑前做出 <b>篝火</b>，活过第一个夜晚。</div>
+      <div id="toast"></div>
+      <div id="hotbar"></div>
+    </div>
+
+    <div id="touchUI">
+      <div id="joyBase"></div><div id="joyKnob"></div>
+      <div class="touch-btns">
+        <button class="tbtn" id="btnAtk">🪓</button>
+        <button class="tbtn small" id="btnRun">🏃</button>
+      </div>
+      <button id="placeBtn">📍 放这里</button>
+    </div>
+
+    <!-- 背包 -->
+    <div class="panel" id="bagPanel">
+      <button class="closeX" data-close>✕</button>
+      <h2>🎒 背包</h2>
+      <div class="sub">点下方快捷栏可以吃东西、放置建筑。合成材料都在这里。</div>
+      <div class="inv-grid" id="invGrid"></div>
+    </div>
+
+    <!-- 合成 -->
+    <div class="panel" id="craftPanel">
+      <button class="closeX" data-close>✕</button>
+      <h2>🔨 合成台</h2>
+      <div class="sub">材料够了就能做。篝火旁可以把生肉烤熟。</div>
+      <div id="recipeList"></div>
+    </div>
+
+    <!-- 开始 -->
+    <div class="overlay" id="startScreen">
+      <div class="card">
+        <h1>🌲 荒野<span class="leaf">求生</span></h1>
+        <div class="tag">你被困在一片陌生的荒野。白天采集建造，夜晚……狼群会来。</div>
+        <div class="howto">
+          🖱️ <b>WASD / 方向键</b> 移动，<b>Shift</b> 疾跑<br/>
+          🪓 <b>鼠标点击 / 空格</b> 挥砍采集与攻击<br/>
+          🌳 砍树得木材、敲石得石头、灌木有浆果、兔子有生肉<br/>
+          🔨 <b>C</b> 合成、<b>B</b> 背包、<b>1–6</b> 选快捷栏、<b>Esc</b> 取消放置<br/>
+          🔥 篝火能驱狼、取暖回血，还能烤肉；饥饿归零会掉血！<br/>
+          📱 手机：左侧摇杆移动，右侧按钮挥砍
+        </div>
+        <button class="big-btn" id="btnStart">开始生存</button>
+      </div>
+    </div>
+
+    <!-- 结束 -->
+    <div class="overlay hidden" id="overScreen">
+      <div class="card">
+        <h1>💀 你倒在了荒野</h1>
+        <div class="tag" id="overReason">狼群在夜里找到了你。</div>
+        <div class="stat-grid">
+          <div class="stat-cell"><div class="v" id="ovDays">1</div><div class="k">存活天数</div></div>
+          <div class="stat-cell"><div class="v" id="ovGather">0</div><div class="k">采集总数</div></div>
+          <div class="stat-cell"><div class="v" id="ovKills">0</div><div class="k">击退野兽</div></div>
+          <div class="stat-cell"><div class="v" id="ovBuilt">0</div><div class="k">建造数量</div></div>
+        </div>
+        <button class="big-btn" id="btnRestart">再来一局</button>
+      </div>
+    </div>
+
+    <!-- 暂停 -->
+    <div class="overlay hidden" id="pauseScreen">
+      <div class="card">
+        <h1>⏸️ 已暂停</h1>
+        <div class="tag">荒野在等你回来。</div>
+        <button class="big-btn" id="btnResume">继续游戏</button>
+      </div>
+    </div>
+
+    <script>
+    'use strict';
+    /* ================= 基础 ================= */
+    var cv = document.getElementById('game'), ctx = cv.getContext('2d');
+    var W = 0, H = 0, DPR = Math.min(window.devicePixelRatio || 1, 2);
+    function resize() {
+      W = window.innerWidth; H = window.innerHeight;
+      cv.width = W * DPR; cv.height = H * DPR;
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    }
+    window.addEventListener('resize', resize); resize();
+
+    function rnd(a, b) { return a + Math.random() * (b - a); }
+    function irnd(a, b) { return Math.floor(rnd(a, b + 1)); }
+    function dist(x1, y1, x2, y2) { var dx = x2 - x1, dy = y2 - y1; return Math.sqrt(dx * dx + dy * dy); }
+    function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+    function lerp(a, b, t) { return a + (b - a) * t; }
+
+    /* ================= 音效（合成，无外部文件） ================= */
+    var AC = null, muted = false;
+    function ac() {
+      if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { AC = null; } }
+      if (AC && AC.state === 'suspended') AC.resume();
+      return AC;
+    }
+    function beep(freq, dur, type, vol, slide) {
+      if (muted) return; var a = ac(); if (!a) return;
+      var o = a.createOscillator(), g = a.createGain();
+      o.type = type || 'sine'; o.frequency.setValueAtTime(freq, a.currentTime);
+      if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), a.currentTime + dur);
+      g.gain.setValueAtTime(vol || 0.12, a.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, a.currentTime + dur);
+      o.connect(g); g.connect(a.destination);
+      o.start(); o.stop(a.currentTime + dur);
+    }
+    var SFX = {
+      chop: function () { beep(rnd(140, 190), 0.08, 'square', 0.07, -60); },
+      rock: function () { beep(rnd(300, 420), 0.06, 'square', 0.06, -120); },
+      pick: function () { beep(660, 0.09, 'sine', 0.1, 220); },
+      eat:  function () { beep(300, 0.12, 'sine', 0.1, 120); setTimeout(function(){ beep(380, 0.1, 'sine', 0.09, 100); }, 90); },
+      hit:  function () { beep(110, 0.15, 'sawtooth', 0.13, -50); },
+      hurt: function () { beep(180, 0.2, 'sawtooth', 0.14, -90); },
+      craft:function () { beep(520, 0.1, 'triangle', 0.12, 160); setTimeout(function(){ beep(760, 0.12, 'triangle', 0.1, 120); }, 80); },
+      place:function () { beep(240, 0.12, 'triangle', 0.12, -60); },
+      wolf: function () { beep(140, 0.35, 'sawtooth', 0.05, 60); },
+      die:  function () { beep(320, 0.7, 'sawtooth', 0.12, -260); },
+      dawn: function () { beep(523, 0.16, 'sine', 0.09); setTimeout(function(){ beep(659, 0.16, 'sine', 0.09); }, 130); setTimeout(function(){ beep(784, 0.24, 'sine', 0.09); }, 260); }
+    };
+
+    /* ================= 世界与状态 ================= */
+    var WORLD = { w: 2600, h: 2000 };
+    var DAY_LEN = 260;               // 一整天（秒）
+    var DAY_FRac = 0.62;             // 白天占比
+    var G = null;                    // 游戏状态
+
+    var ITEMS = {
+      wood:      { name: '木材', emo: '🪵' },
+      stone:     { name: '石头', emo: '🪨' },
+      fiber:     { name: '纤维', emo: '🌿' },
+      berry:     { name: '浆果', emo: '🫐' },
+      rawMeat:   { name: '生肉', emo: '🥩' },
+      cookedMeat:{ name: '烤肉', emo: '🍖' },
+      campfire:  { name: '篝火', emo: '🔥' },
+      wall:      { name: '木墙', emo: '🧱' },
+      torch:     { name: '火把', emo: '🔦' }
+    };
+    var HOTBAR = ['berry', 'rawMeat', 'cookedMeat', 'campfire', 'wall', 'torch'];
+    var RECIPES = [
+      { id: 'axe',      emo: '🪓', name: '石斧',   need: { wood: 3, stone: 2 }, desc: '采集更快、打狼更疼，只能做一把' },
+      { id: 'campfire', emo: '🔥', name: '篝火',   need: { wood: 5, stone: 3 }, desc: '夜里驱狼取暖，站在旁边回血，还能烤肉' },
+      { id: 'wall',     emo: '🧱', name: '木墙',   need: { wood: 4 },           desc: '挡住狼群的路，围出安全小院' },
+      { id: 'torch',    emo: '🔦', name: '火把',   need: { wood: 2, fiber: 2 }, desc: '装备后夜里视野大一圈' },
+      { id: 'cook',     emo: '🍖', name: '烤肉',   need: { rawMeat: 1 },        desc: '需要在篝火旁边 · 生肉 → 烤肉（更顶饿）' }
+    ];
+
+    function newGame() {
+      G = {
+        running: false, over: false, paused: false,
+        time: DAY_LEN * 0.08, day: 1, lastPhase: 'day',
+        cam: { x: 0, y: 0 }, shake: 0,
+        player: {
+          x: WORLD.w / 2, y: WORLD.h / 2, r: 16, hp: 100, food: 100, stam: 100,
+          face: 1, angle: -Math.PI / 2, moving: false, swing: 0, swingCd: 0,
+          hasAxe: false, torchOn: false, hurtT: 0, stepT: 0
+        },
+        inv: { wood: 0, stone: 0, fiber: 0, berry: 2, rawMeat: 0, cookedMeat: 0, campfire: 0, wall: 0, torch: 0 },
+        sel: 0, placing: null,
+        trees: [], rocks: [], bushes: [], grass: [], flowers: [],
+        animals: [], enemies: [], drops: [], structs: [], parts: [], texts: [],
+        stats: { gather: 0, kills: 0, built: 0 },
+        wolfTimer: 0, rabbitTimer: 4, hintStep: 0, nightWarned: false
+      };
+      genWorld();
+      updateHotbar(); updateHUD(true);
+    }
+
+    var pond = { x: WORLD.w * 0.68, y: WORLD.h * 0.34, rx: 300, ry: 185 };
+    function inPond(x, y, pad) {
+      var dx = (x - pond.x) / (pond.rx + (pad || 0)), dy = (y - pond.y) / (pond.ry + (pad || 0));
+      return dx * dx + dy * dy < 1;
+    }
+    function freeSpot(margin) {
+      for (var i = 0; i < 60; i++) {
+        var x = rnd(margin, WORLD.w - margin), y = rnd(margin, WORLD.h - margin);
+        if (inPond(x, y, 30)) continue;
+        if (dist(x, y, WORLD.w / 2, WORLD.h / 2) < 130) continue;
+        return { x: x, y: y };
+      }
+      return { x: 200, y: 200 };
+    }
+    function genWorld() {
+      var i, s;
+      for (i = 0; i < 95; i++) { s = freeSpot(70); G.trees.push({ x: s.x, y: s.y, hp: 6, maxHp: 6, r: 15, sway: rnd(0, 6.28), kind: irnd(0, 2), hitT: 0 }); }
+      for (i = 0; i < 42; i++) { s = freeSpot(60); G.rocks.push({ x: s.x, y: s.y, hp: 5, maxHp: 5, r: 17, seed: rnd(0, 9), hitT: 0 }); }
+      for (i = 0; i < 30; i++) { s = freeSpot(50); G.bushes.push({ x: s.x, y: s.y, hp: 3, maxHp: 3, r: 15, berries: 3, regrow: 0, hitT: 0 }); }
+      for (i = 0; i < 210; i++) { s = freeSpot(20); G.grass.push({ x: s.x, y: s.y, sway: rnd(0, 6.28), s: rnd(0.7, 1.3) }); }
+      for (i = 0; i < 60; i++) { s = freeSpot(20); G.flowers.push({ x: s.x, y: s.y, c: ['#ffd76a', '#ff9db0', '#ffffff', '#c9a7ff'][irnd(0, 3)], s: rnd(0.7, 1.2) }); }
+      for (i = 0; i < 5; i++) spawnRabbit();
+    }
+    function spawnRabbit() {
+      var s = freeSpot(60);
+      G.animals.push({ x: s.x, y: s.y, hp: 2, vx: 0, vy: 0, hopT: rnd(0, 2), dir: rnd(0, 6.28), hitT: 0 });
+    }
+    function spawnWolf() {
+      var p = G.player, a = rnd(0, Math.PI * 2), d = rnd(430, 560);
+      var x = clamp(p.x + Math.cos(a) * d, 40, WORLD.w - 40);
+      var y = clamp(p.y + Math.sin(a) * d, 40, WORLD.h - 40);
+      if (inPond(x, y, 10)) { x = p.x + 430; y = p.y; }
+      G.enemies.push({ x: x, y: y, hp: 6, vx: 0, vy: 0, atkCd: 0, hitT: 0, growlT: rnd(2, 6) });
+      SFX.wolf();
+    }
+
+    /* ================= 输入 ================= */
+    var keys = {}, mouse = { x: W / 2, y: H / 2, down: false };
+    var joy = { on: false, id: -1, bx: 0, by: 0, dx: 0, dy: 0 };
+    var touchRun = false;
+    window.addEventListener('keydown', function (e) {
+      keys[e.key.toLowerCase()] = true;
+      if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].indexOf(e.key.toLowerCase()) >= 0) e.preventDefault();
+      if (!G || !G.running || G.over) return;
+      if (e.key === ' ') doAttack();
+      var n = parseInt(e.key, 10);
+      if (n >= 1 && n <= 6) selectSlot(n - 1);
+      var k = e.key.toLowerCase();
+      if (k === 'c') togglePanel('craftPanel');
+      if (k === 'b') togglePanel('bagPanel');
+      if (k === 'escape') { G.placing = null; closePanels(); }
+    });
+    window.addEventListener('keyup', function (e) { keys[e.key.toLowerCase()] = false; });
+    cv.addEventListener('mousemove', function (e) { mouse.x = e.clientX; mouse.y = e.clientY; });
+    cv.addEventListener('mousedown', function (e) {
+      ac();
+      if (!G || !G.running || G.over || G.paused) return;
+      if (G.placing) { tryPlace(screenToWorld(e.clientX, e.clientY)); }
+      else doAttack();
+    });
+    function screenToWorld(sx, sy) { return { x: sx + G.cam.x, y: sy + G.cam.y }; }
+
+    /* 触屏摇杆 */
+    var joyBase = document.getElementById('joyBase'), joyKnob = document.getElementById('joyKnob');
+    cv.addEventListener('touchstart', function (e) {
+      document.body.classList.add('touch'); ac();
+      for (var i = 0; i < e.changedTouches.length; i++) {
+        var t = e.changedTouches[i];
+        if (t.clientX < W * 0.5 && joy.id === -1) {
+          joy.id = t.identifier; joy.on = true; joy.bx = t.clientX; joy.by = t.clientY; joy.dx = 0; joy.dy = 0;
+          joyBase.style.display = 'block'; joyKnob.style.display = 'block';
+          joyBase.style.left = (t.clientX - 59) + 'px'; joyBase.style.top = (t.clientY - 59) + 'px';
+          joyKnob.style.left = (t.clientX - 26) + 'px'; joyKnob.style.top = (t.clientY - 26) + 'px';
+        } else if (G && G.placing) {
+          tryPlace(screenToWorld(t.clientX, t.clientY));
+        }
+      }
+      e.preventDefault();
+    }, { passive: false });
+    cv.addEventListener('touchmove', function (e) {
+      for (var i = 0; i < e.changedTouches.length; i++) {
+        var t = e.changedTouches[i];
+        if (t.identifier === joy.id) {
+          var dx = t.clientX - joy.bx, dy = t.clientY - joy.by, d = Math.sqrt(dx * dx + dy * dy), max = 46;
+          if (d > max) { dx *= max / d; dy *= max / d; }
+          joy.dx = dx / max; joy.dy = dy / max;
+          joyKnob.style.left = (joy.bx + dx - 26) + 'px'; joyKnob.style.top = (joy.by + dy - 26) + 'px';
+        }
+      }
+      e.preventDefault();
+    }, { passive: false });
+    function joyEnd(e) {
+      for (var i = 0; i < e.changedTouches.length; i++) {
+        if (e.changedTouches[i].identifier === joy.id) {
+          joy.id = -1; joy.on = false; joy.dx = 0; joy.dy = 0;
+          joyBase.style.display = 'none'; joyKnob.style.display = 'none';
+        }
+      }
+    }
+    cv.addEventListener('touchend', joyEnd); cv.addEventListener('touchcancel', joyEnd);
+    document.getElementById('btnAtk').addEventListener('touchstart', function (e) { e.preventDefault(); ac(); doAttack(); }, { passive: false });
+    document.getElementById('btnRun').addEventListener('touchstart', function (e) { e.preventDefault(); touchRun = !touchRun; this.style.background = touchRun ? 'rgba(255,179,64,.55)' : ''; }, { passive: false });
+    document.getElementById('placeBtn').addEventListener('click', function () {
+      if (G && G.placing) tryPlace({ x: G.player.x + Math.cos(G.player.angle) * 56, y: G.player.y + Math.sin(G.player.angle) * 56 });
+    });
+
+    /* ================= 时间 / 昼夜 ================= */
+    function phaseInfo() {
+      var f = (G.time % DAY_LEN) / DAY_LEN;   // 0..1
+      var dayFrac = DAY_FRac;
+      if (f < dayFrac) {
+        var df = f / dayFrac;
+        var label = df < 0.25 ? '清晨 · 抓紧采集，天黑前生起篝火' : (df < 0.7 ? '白天 · 砍树敲石，备足材料' : '黄昏 · 天快黑了，狼群要来了');
+        return { night: false, f: f, df: df, label: label, icon: df > 0.82 ? '🌇' : '☀️', dark: df > 0.82 ? (df - 0.82) / 0.18 * 0.45 : 0 };
+      }
+      var nf = (f - dayFrac) / (1 - dayFrac);
+      return { night: true, f: f, nf: nf, label: nf > 0.85 ? '黎明将至 · 再撑一会儿' : '夜晚 · 待在火光里，别离篝火太远', icon: '🌙', dark: 0.45 + Math.sin(Math.min(nf * 3, 1) * Math.PI / 2) * 0.5 };
+    }
+
+    /* ================= 采集 / 战斗 ================= */
+    function addItem(id, n) {
+      G.inv[id] = (G.inv[id] || 0) + n;
+      G.stats.gather += n;
+      updateHotbar();
+      if (document.getElementById('bagPanel').classList.contains('open')) renderBag();
+    }
+    function dropItems(x, y, id, n) {
+      for (var i = 0; i < n; i++) G.drops.push({ x: x + rnd(-14, 14), y: y + rnd(-10, 14), id: id, vx: rnd(-40, 40), vy: rnd(-70, -20), t: 0 });
+    }
+    function burst(x, y, color, n, spd) {
+      for (var i = 0; i < n; i++) {
+        var a = rnd(0, Math.PI * 2), s = rnd(spd * 0.3, spd);
+        G.parts.push({ x: x, y: y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 30, life: rnd(0.35, 0.8), t: 0, color: color, size: rnd(2, 5) });
+      }
+    }
+    function floatText(x, y, txt, color) { G.texts.push({ x: x, y: y, txt: txt, color: color || '#ffe9bd', t: 0 }); }
+
+    function doAttack() {
+      var p = G.player;
+      if (p.swingCd > 0 || G.paused) return;
+      p.swing = 0.22; p.swingCd = p.hasAxe ? 0.34 : 0.46;
+      p.stam = Math.max(0, p.stam - 4);
+      var range = 74, dmg = p.hasAxe ? 2 : 1;
+      var hx = p.x + Math.cos(p.angle) * 40, hy = p.y + Math.sin(p.angle) * 40;
+      var hitSomething = false;
+      function tryHit(list, onKill, sfx) {
+        for (var i = 0; i < list.length; i++) {
+          var o = list[i];
+          if (dist(hx, hy, o.x, o.y) < range * 0.72 + o.r) {
+            o.hp -= dmg; o.hitT = 0.18; hitSomething = true;
+            burst(o.x, o.y - 10, '#ffffff', 3, 90);
+            if (sfx) sfx();
+            if (o.hp <= 0) { onKill(o); list.splice(i, 1); }
+            return true;
+          }
+        }
+        return false;
+      }
+      /* 先打野兽 */
+      var hitEnemy = tryHit(G.enemies, function (w) {
+        G.stats.kills++; burst(w.x, w.y, '#8d99ae', 14, 150);
+        dropItems(w.x, w.y, 'rawMeat', irnd(1, 2)); floatText(w.x, w.y - 26, '击退野狼！', '#ffd76a'); SFX.die();
+      }, function () { SFX.hit(); });
+      if (hitEnemy) return;
+      var hitAnimal = tryHit(G.animals, function (r) {
+        G.stats.kills++; burst(r.x, r.y, '#e8e3d8', 10, 120);
+        dropItems(r.x, r.y, 'rawMeat', 1); SFX.hit();
+      }, function () { SFX.hit(); });
+      if (hitAnimal) return;
+      /* 再采集 */
+      if (tryHit(G.trees, function (t) {
+        burst(t.x, t.y - 30, '#5da244', 16, 170); dropItems(t.x, t.y, 'wood', 3);
+        floatText(t.x, t.y - 60, '木材 +3', '#ffe9bd'); SFX.chop();
+        setTimeout(function () { if (G && !G.over) { var s = freeSpot(70); G.trees.push({ x: s.x, y: s.y, hp: 6, maxHp: 6, r: 15, sway: rnd(0, 6.28), kind: irnd(0, 2), hitT: 0 }); } }, 20000);
+      }, function () { SFX.chop(); })) return;
+      if (tryHit(G.rocks, function (r) {
+        burst(r.x, r.y, '#b8b2a6', 14, 150); dropItems(r.x, r.y, 'stone', 3);
+        floatText(r.x, r.y - 34, '石头 +3', '#ffe9bd'); SFX.rock();
+        setTimeout(function () { if (G && !G.over) { var s = freeSpot(60); G.rocks.push({ x: s.x, y: s.y, hp: 5, maxHp: 5, r: 17, seed: rnd(0, 9), hitT: 0 }); } }, 26000);
+      }, function () { SFX.rock(); })) return;
+      for (var bi2 = 0; bi2 < G.bushes.length; bi2++) {
+        var bb = G.bushes[bi2];
+        if (dist(hx, hy, bb.x, bb.y) < range * 0.72 + bb.r) {
+          bb.hitT = 0.18; SFX.chop(); burst(bb.x, bb.y - 10, '#7fae5c', 4, 90);
+          if (bb.berries > 0) { dropItems(bb.x, bb.y, 'berry', bb.berries); floatText(bb.x, bb.y - 30, '浆果 +' + bb.berries, '#ffb3c8'); bb.berries = 0; bb.regrow = 40; }
+          else { dropItems(bb.x, bb.y, 'fiber', 1); floatText(bb.x, bb.y - 30, '纤维 +1', '#b7e4a8'); }
+          break;
+        }
+      }
+    }
+
+    /* ================= 建造 ================= */
+    function tryPlace(pt) {
+      var id = G.placing; if (!id) return;
+      var p = G.player;
+      if (dist(pt.x, pt.y, p.x, p.y) > 190) { toast('太远了，走近一点再放'); return; }
+      if (inPond(pt.x, pt.y, -6)) { toast('不能放在水里'); return; }
+      if (G.inv[id] <= 0) { G.placing = null; syncPlaceBtn(); return; }
+      for (var i = 0; i < G.structs.length; i++) if (dist(pt.x, pt.y, G.structs[i].x, G.structs[i].y) < 44) { toast('这里已经有东西了'); return; }
+      G.inv[id]--; G.stats.built++;
+      G.structs.push({ id: id, x: pt.x, y: pt.y, hp: id === 'wall' ? 14 : 999, t: rnd(0, 9) });
+      burst(pt.x, pt.y, '#ffd76a', 10, 110); SFX.place();
+      toast((id === 'campfire' ? '🔥 篝火点起来了，夜里待在火边' : '🧱 木墙立好了'));
+      if (G.inv[id] <= 0) G.placing = null;
+      syncPlaceBtn(); updateHotbar();
+    }
+    function nearFire(range) {
+      for (var i = 0; i < G.structs.length; i++)
+        if (G.structs[i].id === 'campfire' && dist(G.player.x, G.player.y, G.structs[i].x, G.structs[i].y) < (range || 120)) return true;
+      return false;
+    }
+    function inFireLight(x, y) {
+      for (var i = 0; i < G.structs.length; i++)
+        if (G.structs[i].id === 'campfire' && dist(x, y, G.structs[i].x, G.structs[i].y) < 165) return true;
+      return false;
+    }
+
+    /* ================= 更新 ================= */
+    function update(dt) {
+      var p = G.player, ph = phaseInfo();
+      /* 时间 */
+      var prevNight = ph.night;
+      G.time += dt;
+      var ph2 = phaseInfo();
+      if (prevNight && !ph2.night) {
+        G.day++; G.nightWarned = false; SFX.dawn();
+        toast('🌅 你活过了第 ' + (G.day - 1) + ' 个夜晚！第 ' + G.day + ' 天开始');
+        p.hp = Math.min(100, p.hp + 10);
+      }
+      if (!prevNight && ph2.night && !G.nightWarned) {
+        G.nightWarned = true; toast('🌙 夜幕降临，狼群出没——回到火光边！'); SFX.wolf();
+      }
+      /* 饥饿 / 回血 / 掉血 */
+      p.food = Math.max(0, p.food - dt * (ph2.night ? 0.30 : 0.36));
+      if (p.food <= 0) { p.hp -= dt * 2.4; if (Math.random() < dt * 0.5) floatText(p.x, p.y - 34, '饿得发慌…', '#ff9d9d'); }
+      else if (p.food > 65 && p.hp < 100) p.hp = Math.min(100, p.hp + dt * (nearFire(130) ? 2.6 : 0.7));
+      if (p.hp <= 0) return gameOver(p.food <= 0 ? '你饿倒在了荒野里。先吃点浆果，别硬撑。' : '狼群在夜里找到了你。下次天黑前一定要生火。');
+
+      /* 移动 */
+      var mx = 0, my = 0;
+      if (keys['w'] || keys['arrowup']) my -= 1;
+      if (keys['s'] || keys['arrowdown']) my += 1;
+      if (keys['a'] || keys['arrowleft']) mx -= 1;
+      if (keys['d'] || keys['arrowright']) mx += 1;
+      if (joy.on) { mx += joy.dx; my += joy.dy; }
+      var ml = Math.sqrt(mx * mx + my * my);
+      p.moving = ml > 0.15;
+      var wantRun = keys['shift'] || touchRun;
+      var running = wantRun && p.stam > 1 && p.moving;
+      if (running) p.stam = Math.max(0, p.stam - dt * 16);
+      else p.stam = Math.min(100, p.stam + dt * (p.moving ? 7 : 13));
+      if (p.moving) {
+        mx /= Math.max(ml, 1); my /= Math.max(ml, 1);
+        var spd = (running ? 265 : 168) * (p.food <= 0 ? 0.75 : 1);
+        var nx = p.x + mx * spd * dt, ny = p.y + my * spd * dt;
+        if (!inPond(nx, p.y, -14) && !hitStruct(nx, p.y)) p.x = clamp(nx, 24, WORLD.w - 24);
+        if (!inPond(p.x, ny, -14) && !hitStruct(p.x, ny)) p.y = clamp(ny, 24, WORLD.h - 24);
+        p.face = mx !== 0 ? Math.sign(mx) : p.face;
+        p.stepT += dt * (running ? 11 : 8);
+        if (!document.body.classList.contains('touch')) {
+          var wm = screenToWorld(mouse.x, mouse.y);
+          p.angle = Math.atan2(wm.y - p.y, wm.x - p.x);
+        } else p.angle = Math.atan2(my, mx);
+        if (document.body.classList.contains('touch') && !p.moving) { /* keep angle */ }
+        if (!document.body.classList.contains('touch') && !p.moving) {
+          var wm2 = screenToWorld(mouse.x, mouse.y);
+          p.angle = Math.atan2(wm2.y - p.y, wm2.x - p.x);
+        }
+      } else if (!document.body.classList.contains('touch')) {
+        var wm3 = screenToWorld(mouse.x, mouse.y);
+        p.angle = Math.atan2(wm3.y - p.y, wm3.x - p.x);
+      }
+      if (p.swingCd > 0) p.swingCd -= dt;
+      if (p.swing > 0) p.swing -= dt;
+      if (p.hurtT > 0) p.hurtT -= dt;
+
+      /* 狼群：夜里刷新 */
+      if (ph2.night) {
+        G.wolfTimer -= dt;
+        var maxWolves = Math.min(2 + G.day, 7);
+        if (G.wolfTimer <= 0 && G.enemies.length < maxWolves) { spawnWolf(); G.wolfTimer = rnd(6, 11); }
+      } else if (G.enemies.length) {
+        for (var wi = G.enemies.length - 1; wi >= 0; wi--) { burst(G.enemies[wi].x, G.enemies[wi].y, '#5a6472', 2, 60); if (Math.random() < dt * 0.25) G.enemies.splice(wi, 1); }
+      }
+      /* 兔子补充 */
+      G.rabbitTimer -= dt;
+      if (G.rabbitTimer <= 0) { if (G.animals.length < 6) spawnRabbit(); G.rabbitTimer = 9; }
+
+      updateEnemies(dt); updateAnimals(dt); updateDrops(dt); updateFx(dt);
+      /* 灌木浆果再生 */
+      for (var bi = 0; bi < G.bushes.length; bi++) {
+        var b = G.bushes[bi];
+        if (b.regrow > 0) { b.regrow -= dt; if (b.regrow <= 0) b.berries = 3; }
+        if (b.hitT > 0) b.hitT -= dt;
+      }
+      for (var ti = 0; ti < G.trees.length; ti++) if (G.trees[ti].hitT > 0) G.trees[ti].hitT -= dt;
+      for (var ri = 0; ri < G.rocks.length; ri++) if (G.rocks[ri].hitT > 0) G.rocks[ri].hitT -= dt;
+      for (var si = 0; si < G.structs.length; si++) G.structs[si].t += dt;
+
+      /* 相机 */
+      G.cam.x = clamp(p.x - W / 2, 0, Math.max(0, WORLD.w - W));
+      G.cam.y = clamp(p.y - H / 2, 0, Math.max(0, WORLD.h - H));
+      if (G.shake > 0) G.shake = Math.max(0, G.shake - dt * 26);
+      updateObjective(ph2);
+      updateHUD();
+    }
+    function hitStruct(x, y) {
+      for (var i = 0; i < G.structs.length; i++) {
+        var s = G.structs[i];
+        if (s.id === 'wall' && Math.abs(x - s.x) < 26 && Math.abs(y - s.y) < 20) return true;
+      }
+      return false;
+    }
+    function updateEnemies(dt) {
+      var p = G.player;
+      for (var i = G.enemies.length - 1; i >= 0; i--) {
+        var w = G.enemies[i];
+        if (w.hitT > 0) w.hitT -= dt;
+        if (w.atkCd > 0) w.atkCd -= dt;
+        w.growlT -= dt; if (w.growlT <= 0) { w.growlT = rnd(4, 9); if (dist(w.x, w.y, p.x, p.y) < 320) SFX.wolf(); }
+        var d = dist(w.x, w.y, p.x, p.y);
+        var scared = inFireLight(w.x, w.y) && !inFireLight(p.x, p.y);
+        var tx = p.x, ty = p.y, spd = 148 + G.day * 4;
+        if (scared) { /* 在火光边缘徘徊 */
+          var a = Math.atan2(w.y - p.y, w.x - p.x) + dt * 0.7;
+          tx = p.x + Math.cos(a) * 185; ty = p.y + Math.sin(a) * 185; spd = 90;
+        }
+        if (d > 34 || scared) {
+          var dx = tx - w.x, dy = ty - w.y, l = Math.sqrt(dx * dx + dy * dy) || 1;
+          var nx = w.x + dx / l * spd * dt, ny = w.y + dy / l * spd * dt;
+          if (!hitStruct(nx, ny) && !inPond(nx, ny, -8)) { w.x = nx; w.y = ny; }
+          else if (!hitStruct(w.x, ny) && !inPond(w.x, ny, -8)) w.y = ny;
+          w.face = dx >= 0 ? 1 : -1;
+        } else if (w.atkCd <= 0) {
+          /* 咬玩家，或先拆墙 */
+          var blocked = false;
+          for (var si = 0; si < G.structs.length; si++) {
+            var s = G.structs[si];
+            if (s.id === 'wall' && dist(w.x, w.y, s.x, s.y) < 52 && dist(p.x, p.y, s.x, s.y) > 30) {
+              s.hp -= 2; blocked = true; burst(s.x, s.y - 8, '#c9a06a', 5, 100); SFX.chop();
+              if (s.hp <= 0) { G.structs.splice(si, 1); toast('🧱 一面木墙被狼拆了！'); }
+              break;
+            }
+          }
+          if (!blocked) {
+            p.hp -= irnd(7, 11); p.hurtT = 0.35; G.shake = 7; SFX.hurt();
+            document.getElementById('hurtFlash').style.opacity = 1;
+            setTimeout(function () { document.getElementById('hurtFlash').style.opacity = 0; }, 130);
+            floatText(p.x, p.y - 36, '被咬了！', '#ff8f8f');
+          }
+          w.atkCd = 0.95;
+        }
+      }
+    }
+    function updateAnimals(dt) {
+      var p = G.player;
+      for (var i = 0; i < G.animals.length; i++) {
+        var r = G.animals[i];
+        if (r.hitT > 0) r.hitT -= dt;
+        r.hopT -= dt;
+        var d = dist(r.x, r.y, p.x, p.y);
+        if (d < 120) { r.dir = Math.atan2(r.y - p.y, r.x - p.x); r.hopT = 0; }
+        if (r.hopT <= 0) {
+          r.hopT = rnd(0.5, 1.6);
+          if (d >= 120) r.dir = rnd(0, Math.PI * 2);
+          var sp = d < 120 ? 150 : 65;
+          r.vx = Math.cos(r.dir) * sp; r.vy = Math.sin(r.dir) * sp;
+        }
+        r.vx *= 0.86; r.vy *= 0.86;
+        var nx = r.x + r.vx * dt, ny = r.y + r.vy * dt;
+        if (!inPond(nx, ny, -6)) { r.x = clamp(nx, 20, WORLD.w - 20); r.y = clamp(ny, 20, WORLD.h - 20); }
+      }
+    }
+    function updateDrops(dt) {
+      var p = G.player;
+      for (var i = G.drops.length - 1; i >= 0; i--) {
+        var d = G.drops[i]; d.t += dt;
+        d.vy += 260 * dt; d.x += d.vx * dt; d.y += d.vy * dt;
+        if (d.vy > 0 && d.t > 0.35) { d.vy = 0; d.vx = 0; }
+        var dd = dist(d.x, d.y, p.x, p.y);
+        if (d.t > 0.3 && dd < 90) { d.x += (p.x - d.x) * dt * 9; d.y += (p.y - d.y) * dt * 9; }
+        if (dd < 24) {
+          addItem(d.id, 1); SFX.pick();
+          floatText(p.x + rnd(-8, 8), p.y - 30, ITEMS[d.id].emo + ' ' + ITEMS[d.id].name + ' +1', '#ffe9bd');
+          G.drops.splice(i, 1);
+        }
+      }
+    }
+    function updateFx(dt) {
+      for (var i = G.parts.length - 1; i >= 0; i--) {
+        var q = G.parts[i]; q.t += dt;
+        q.x += q.vx * dt; q.y += q.vy * dt; q.vy += 300 * dt;
+        if (q.t > q.life) G.parts.splice(i, 1);
+      }
+      for (var j = G.texts.length - 1; j >= 0; j--) {
+        var t = G.texts[j]; t.t += dt; t.y -= dt * 34;
+        if (t.t > 1.1) G.texts.splice(j, 1);
+      }
+    }
+
+    /* ================= 渲染 ================= */
+    function draw() {
+      var p = G.player, ph = phaseInfo();
+      var sx = G.shake ? rnd(-G.shake, G.shake) : 0, sy = G.shake ? rnd(-G.shake, G.shake) : 0;
+      var camX = G.cam.x + sx, camY = G.cam.y + sy;
+      ctx.save(); ctx.translate(-camX, -camY);
+
+      /* 地面 */
+      var grd = ctx.createLinearGradient(camX, camY, camX, camY + H);
+      grd.addColorStop(0, '#69a84f'); grd.addColorStop(1, '#578c3f');
+      ctx.fillStyle = grd; ctx.fillRect(camX, camY, W, H);
+      ctx.fillStyle = 'rgba(0,0,0,0.045)';
+      var gs = 90, gx0 = Math.floor(camX / gs) * gs, gy0 = Math.floor(camY / gs) * gs;
+      for (var gx = gx0; gx < camX + W + gs; gx += gs)
+        for (var gy = gy0; gy < camY + H + gs; gy += gs)
+          if (((gx / gs) + (gy / gs)) % 2 === 0) ctx.fillRect(gx, gy, gs, gs);
+      /* 世界边界 */
+      ctx.strokeStyle = 'rgba(46,74,32,.9)'; ctx.lineWidth = 10;
+      ctx.strokeRect(5, 5, WORLD.w - 10, WORLD.h - 10);
+
+      /* 池塘 */
+      ctx.beginPath(); ctx.ellipse(pond.x, pond.y, pond.rx + 16, pond.ry + 13, 0, 0, 6.29);
+      ctx.fillStyle = '#d9c08a'; ctx.fill();
+      ctx.beginPath(); ctx.ellipse(pond.x, pond.y, pond.rx, pond.ry, 0, 0, 6.29);
+      var wg = ctx.createRadialGradient(pond.x - 60, pond.y - 40, 30, pond.x, pond.y, pond.rx);
+      wg.addColorStop(0, '#7ec8e3'); wg.addColorStop(1, '#3d8ab5');
+      ctx.fillStyle = wg; ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 2;
+      for (var wi2 = 0; wi2 < 4; wi2++) {
+        ctx.beginPath();
+        ctx.ellipse(pond.x + Math.sin(G.time * 0.7 + wi2 * 1.7) * 90, pond.y + Math.cos(G.time * 0.5 + wi2 * 2.3) * 55, 26 + wi2 * 7, 7, 0, 0, 6.29);
+        ctx.stroke();
+      }
+
+      var view = { l: camX - 90, r: camX + W + 90, t: camY - 120, b: camY + H + 90 };
+      function vis(o) { return o.x > view.l && o.x < view.r && o.y > view.t && o.y < view.b; }
+
+      /* 草与花 */
+      ctx.lineWidth = 2;
+      for (var gi = 0; gi < G.grass.length; gi++) {
+        var g = G.grass[gi]; if (!vis(g)) continue;
+        var sw = Math.sin(G.time * 1.6 + g.sway) * 2.4;
+        ctx.strokeStyle = '#4c7d35';
+        ctx.beginPath(); ctx.moveTo(g.x, g.y); ctx.quadraticCurveTo(g.x + sw, g.y - 7 * g.s, g.x + sw * 1.7, g.y - 12 * g.s); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(g.x + 4, g.y); ctx.quadraticCurveTo(g.x + 4 - sw, g.y - 6 * g.s, g.x + 4 - sw * 1.5, g.y - 10 * g.s); ctx.stroke();
+      }
+      for (var fi = 0; fi < G.flowers.length; fi++) {
+        var f = G.flowers[fi]; if (!vis(f)) continue;
+        ctx.fillStyle = f.c;
+        for (var pt = 0; pt < 5; pt++) {
+          var pa = pt / 5 * 6.28;
+          ctx.beginPath(); ctx.arc(f.x + Math.cos(pa) * 3.4 * f.s, f.y + Math.sin(pa) * 3.4 * f.s, 2.4 * f.s, 0, 6.29); ctx.fill();
+        }
+        ctx.fillStyle = '#e8930c'; ctx.beginPath(); ctx.arc(f.x, f.y, 1.8 * f.s, 0, 6.29); ctx.fill();
+      }
+
+      /* 可排序绘制：按 y */
+      var drawables = [];
+      G.trees.forEach(function (o) { drawables.push({ y: o.y, k: 'tree', o: o }); });
+      G.rocks.forEach(function (o) { drawables.push({ y: o.y, k: 'rock', o: o }); });
+      G.bushes.forEach(function (o) { drawables.push({ y: o.y, k: 'bush', o: o }); });
+      G.structs.forEach(function (o) { drawables.push({ y: o.y, k: 'struct', o: o }); });
+      G.animals.forEach(function (o) { drawables.push({ y: o.y, k: 'rabbit', o: o }); });
+      G.enemies.forEach(function (o) { drawables.push({ y: o.y, k: 'wolf', o: o }); });
+      drawables.push({ y: p.y, k: 'player', o: p });
+      drawables.sort(function (a, b) { return a.y - b.y; });
+      for (var di = 0; di < drawables.length; di++) {
+        var d = drawables[di]; if (!vis(d.o)) continue;
+        if (d.k === 'tree') drawTree(d.o);
+        else if (d.k === 'rock') drawRock(d.o);
+        else if (d.k === 'bush') drawBush(d.o);
+        else if (d.k === 'struct') drawStruct(d.o);
+        else if (d.k === 'rabbit') drawRabbit(d.o);
+        else if (d.k === 'wolf') drawWolf(d.o);
+        else drawPlayer();
+      }
+
+      /* 掉落物 */
+      for (var dri = 0; dri < G.drops.length; dri++) {
+        var dr = G.drops[dri]; if (!vis(dr)) continue;
+        var bob = Math.sin(G.time * 5 + dr.x) * 2;
+        ctx.font = '19px serif'; ctx.textAlign = 'center';
+        ctx.fillText(ITEMS[dr.id].emo, dr.x, dr.y - 4 + bob);
+      }
+      /* 粒子与浮字 */
+      for (var pi = 0; pi < G.parts.length; pi++) {
+        var q = G.parts[pi];
+        ctx.globalAlpha = 1 - q.t / q.life; ctx.fillStyle = q.color;
+        ctx.fillRect(q.x - q.size / 2, q.y - q.size / 2, q.size, q.size);
+      }
+      ctx.globalAlpha = 1;
+      ctx.font = '700 14px "Noto Sans SC", sans-serif'; ctx.textAlign = 'center';
+      for (var ti2 = 0; ti2 < G.texts.length; ti2++) {
+        var tx2 = G.texts[ti2];
+        ctx.globalAlpha = 1 - tx2.t / 1.1;
+        ctx.fillStyle = tx2.color; ctx.fillText(tx2.txt, tx2.x, tx2.y);
+      }
+      ctx.globalAlpha = 1;
+
+      /* 放置预览 */
+      if (G.placing) {
+        var gp = document.body.classList.contains('touch')
+          ? { x: p.x + Math.cos(p.angle) * 56, y: p.y + Math.sin(p.angle) * 56 }
+          : screenToWorld(mouse.x, mouse.y);
+        var ok = dist(gp.x, gp.y, p.x, p.y) <= 190 && !inPond(gp.x, gp.y, -6);
+        ctx.globalAlpha = 0.65;
+        ctx.font = '38px serif'; ctx.textAlign = 'center';
+        ctx.fillText(ITEMS[G.placing].emo, gp.x, gp.y + 6);
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = ok ? '#7ec850' : '#e5484d'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(gp.x, gp.y, 26, 0, 6.29); ctx.stroke();
+      }
+      ctx.restore();
+
+      drawLighting(ph);
+      drawMinimap();
+    }
+
+    function shadow(x, y, rx, ry) {
+      ctx.fillStyle = 'rgba(20,30,10,.28)';
+      ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, 6.29); ctx.fill();
+    }
+    function drawTree(t) {
+      var hit = t.hitT > 0 ? Math.sin(G.time * 60) * 2.2 : 0;
+      var sway = Math.sin(G.time * 1.3 + t.sway) * 2;
+      shadow(t.x, t.y + 4, 20, 6);
+      ctx.fillStyle = '#7a5230';
+      ctx.fillRect(t.x - 5 + hit, t.y - 20, 10, 24);
+      ctx.fillStyle = '#654321';
+      ctx.fillRect(t.x - 5 + hit, t.y - 20, 4, 24);
+      var cols = ['#3e7d2c', '#478c33', '#35702a'];
+      var c = cols[t.kind % 3];
+      ctx.fillStyle = c;
+      ctx.beginPath(); ctx.arc(t.x + sway + hit, t.y - 44, 27, 0, 6.29); ctx.fill();
+      ctx.beginPath(); ctx.arc(t.x - 19 + sway + hit, t.y - 28, 19, 0, 6.29); ctx.fill();
+      ctx.beginPath(); ctx.arc(t.x + 19 + sway + hit, t.y - 28, 19, 0, 6.29); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.13)';
+      ctx.beginPath(); ctx.arc(t.x - 9 + sway + hit, t.y - 52, 10, 0, 6.29); ctx.fill();
+      if (t.hp < t.maxHp) hpBar(t.x, t.y - 82, 36, t.hp / t.maxHp);
+    }
+    function drawRock(r) {
+      var hit = r.hitT > 0 ? Math.sin(G.time * 60) * 1.6 : 0;
+      shadow(r.x, r.y + 6, 22, 7);
+      ctx.fillStyle = '#8d8d94';
+      ctx.beginPath();
+      ctx.moveTo(r.x - 22 + hit, r.y + 6); ctx.lineTo(r.x - 14 + hit, r.y - 14);
+      ctx.lineTo(r.x + 2 + hit, r.y - 22); ctx.lineTo(r.x + 20 + hit, r.y - 8);
+      ctx.lineTo(r.x + 23 + hit, r.y + 6); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#a9a9b1';
+      ctx.beginPath();
+      ctx.moveTo(r.x - 14 + hit, r.y - 14); ctx.lineTo(r.x + 2 + hit, r.y - 22);
+      ctx.lineTo(r.x + 12 + hit, r.y - 6); ctx.lineTo(r.x - 4 + hit, r.y + 1); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(60,60,66,.5)'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(r.x + 3 + hit, r.y - 20); ctx.lineTo(r.x + 7 + hit, r.y - 4); ctx.stroke();
+      if (r.hp < r.maxHp) hpBar(r.x, r.y - 36, 36, r.hp / r.maxHp);
+    }
+    function drawBush(b) {
+      var hit = b.hitT > 0 ? Math.sin(G.time * 60) * 1.8 : 0;
+      shadow(b.x, b.y + 4, 19, 6);
+      ctx.fillStyle = '#3c7031';
+      ctx.beginPath(); ctx.arc(b.x + hit, b.y - 10, 17, 0, 6.29); ctx.fill();
+      ctx.beginPath(); ctx.arc(b.x - 12 + hit, b.y - 4, 12, 0, 6.29); ctx.fill();
+      ctx.beginPath(); ctx.arc(b.x + 12 + hit, b.y - 4, 12, 0, 6.29); ctx.fill();
+      if (b.berries > 0) {
+        ctx.fillStyle = '#7d5ba6';
+        var pts = [[-8, -16], [5, -20], [11, -8], [-2, -9], [-13, -6]];
+        for (var i = 0; i < Math.min(b.berries + 2, 5); i++) {
+          ctx.beginPath(); ctx.arc(b.x + pts[i][0] + hit, b.y + pts[i][1], 3.4, 0, 6.29); ctx.fill();
+        }
+        ctx.fillStyle = 'rgba(255,255,255,.5)';
+        ctx.beginPath(); ctx.arc(b.x - 9 + hit, b.y - 17, 1.2, 0, 6.29); ctx.fill();
+      }
+    }
+    function drawStruct(s) {
+      if (s.id === 'campfire') {
+        shadow(s.x, s.y + 6, 24, 7);
+        ctx.fillStyle = '#6e6e66';
+        for (var i = 0; i < 6; i++) {
+          var a = i / 6 * 6.28;
+          ctx.beginPath(); ctx.arc(s.x + Math.cos(a) * 17, s.y + 3 + Math.sin(a) * 5, 5.5, 0, 6.29); ctx.fill();
+        }
+        ctx.strokeStyle = '#7a5230'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(s.x - 12, s.y + 6); ctx.lineTo(s.x + 12, s.y - 2); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(s.x + 12, s.y + 6); ctx.lineTo(s.x - 12, s.y - 2); ctx.stroke();
+        var fl = Math.sin(G.time * 11 + s.t) * 3 + Math.sin(G.time * 23 + s.t * 2) * 1.6;
+        ctx.fillStyle = '#ff7b24';
+        ctx.beginPath(); ctx.ellipse(s.x, s.y - 8 + fl * 0.3, 10, 17 + fl, 0, 0, 6.29); ctx.fill();
+        ctx.fillStyle = '#ffb340';
+        ctx.beginPath(); ctx.ellipse(s.x, s.y - 5, 6.4, 11 + fl * 0.6, 0, 0, 6.29); ctx.fill();
+        ctx.fillStyle = '#ffe9a0';
+        ctx.beginPath(); ctx.ellipse(s.x, s.y - 2, 3.2, 6, 0, 0, 6.29); ctx.fill();
+        if (Math.random() < 0.25) G.parts.push({ x: s.x + rnd(-6, 6), y: s.y - 18, vx: rnd(-8, 8), vy: rnd(-46, -30), life: rnd(0.7, 1.3), t: 0, color: '#ffb340', size: rnd(1.6, 3) });
+      } else if (s.id === 'wall') {
+        shadow(s.x, s.y + 12, 27, 6);
+        ctx.fillStyle = '#9a6b3f';
+        ctx.fillRect(s.x - 26, s.y - 16, 52, 30);
+        ctx.fillStyle = '#b3814d';
+        ctx.fillRect(s.x - 26, s.y - 16, 52, 9);
+        ctx.strokeStyle = '#6f4a26'; ctx.lineWidth = 2;
+        ctx.strokeRect(s.x - 26, s.y - 16, 52, 30);
+        ctx.beginPath(); ctx.moveTo(s.x - 26, s.y - 1); ctx.lineTo(s.x + 26, s.y - 1); ctx.stroke();
+        ctx.fillStyle = '#5d5d66';
+        [[-20, -11], [20, -11], [-20, 8], [20, 8]].forEach(function (q) { ctx.beginPath(); ctx.arc(s.x + q[0], s.y + q[1], 2, 0, 6.29); ctx.fill(); });
+        if (s.hp < 14) hpBar(s.x, s.y - 28, 40, s.hp / 14);
+      }
+    }
+    function drawRabbit(r) {
+      var hop = Math.abs(Math.sin(G.time * 9 + r.x)) * (Math.abs(r.vx) + Math.abs(r.vy) > 4 ? 4 : 0);
+      shadow(r.x, r.y + 5, 12, 4);
+      ctx.fillStyle = r.hitT > 0 ? '#ffb3b3' : '#efe9dd';
+      ctx.beginPath(); ctx.ellipse(r.x, r.y - 4 - hop, 11, 8, 0, 0, 6.29); ctx.fill();
+      ctx.beginPath(); ctx.arc(r.x + 9, r.y - 9 - hop, 5.6, 0, 6.29); ctx.fill();
+      ctx.fillRect(r.x + 6, r.y - 20 - hop, 3.4, 9);
+      ctx.fillRect(r.x + 10.5, r.y - 20 - hop, 3.4, 9);
+      ctx.fillStyle = '#e58aa5';
+      ctx.fillRect(r.x + 7, r.y - 19 - hop, 1.5, 7); ctx.fillRect(r.x + 11.5, r.y - 19 - hop, 1.5, 7);
+      ctx.fillStyle = '#333';
+      ctx.beginPath(); ctx.arc(r.x + 11, r.y - 10 - hop, 1.3, 0, 6.29); ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(r.x - 11, r.y - 6 - hop, 3.4, 0, 6.29); ctx.fill();
+    }
+    function drawWolf(w) {
+      var run = Math.sin(G.time * 13 + w.x * 0.1) * 3;
+      var face = w.face || 1;
+      shadow(w.x, w.y + 7, 20, 6);
+      ctx.save(); ctx.translate(w.x, w.y); ctx.scale(face, 1);
+      ctx.strokeStyle = '#454c58'; ctx.lineWidth = 4.6; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(-16, -8); ctx.quadraticCurveTo(-26, -14 + run, -30, -6 + run); ctx.stroke();
+      ctx.fillStyle = w.hitT > 0 ? '#c0574f' : '#59626f';
+      ctx.beginPath(); ctx.ellipse(0, -8, 19, 10.5, 0, 0, 6.29); ctx.fill();
+      ctx.fillStyle = w.hitT > 0 ? '#d4706a' : '#6d7787';
+      ctx.beginPath(); ctx.ellipse(2, -12, 14, 6, 0, 0, 6.29); ctx.fill();
+      /* 头 */
+      ctx.beginPath(); ctx.arc(17, -13, 8, 0, 6.29); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(21, -10); ctx.lineTo(30, -8); ctx.lineTo(21, -5.4); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(11, -19); ctx.lineTo(13.5, -26); ctx.lineTo(16.5, -19.6); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(18, -20); ctx.lineTo(21.5, -26.4); ctx.lineTo(23.4, -19.4); ctx.closePath(); ctx.fill();
+      /* 腿 */
+      ctx.strokeStyle = '#454c58'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(-11, 0); ctx.lineTo(-11 + run, 8); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(11, 0); ctx.lineTo(11 - run, 8); ctx.stroke();
+      /* 眼睛（夜里发红光） */
+      ctx.fillStyle = '#ff3b30';
+      ctx.beginPath(); ctx.arc(19.5, -14, 1.7, 0, 6.29); ctx.fill();
+      ctx.restore();
+      if (w.hp < 6) hpBar(w.x, w.y - 40, 36, w.hp / 6);
+    }
+    function drawPlayer() {
+      var p = G.player;
+      var bob = p.moving ? Math.sin(p.stepT) * 2 : Math.sin(G.time * 2.2) * 0.8;
+      shadow(p.x, p.y + 8, 15, 5);
+      var hurt = p.hurtT > 0;
+      /* 腿 */
+      ctx.strokeStyle = '#3c4a63'; ctx.lineWidth = 5.4; ctx.lineCap = 'round';
+      var lp = p.moving ? Math.sin(p.stepT) * 6 : 0;
+      ctx.beginPath(); ctx.moveTo(p.x - 4, p.y + 2); ctx.lineTo(p.x - 4 + lp, p.y + 10); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(p.x + 4, p.y + 2); ctx.lineTo(p.x + 4 - lp, p.y + 10); ctx.stroke();
+      /* 身体 */
+      ctx.fillStyle = hurt ? '#d4655a' : '#2e7d5b';
+      ctx.beginPath(); ctx.ellipse(p.x, p.y - 4 + bob * 0.4, 11, 12.5, 0, 0, 6.29); ctx.fill();
+      ctx.fillStyle = hurt ? '#e07a6e' : '#37936d';
+      ctx.beginPath(); ctx.ellipse(p.x, p.y - 8 + bob * 0.4, 9.4, 8, 0, 0, 6.29); ctx.fill();
+      /* 背包 */
+      ctx.fillStyle = '#8a5a2b';
+      ctx.fillRect(p.x - 6, p.y - 4 + bob * 0.4, 12, 10);
+      ctx.fillStyle = '#a06a35'; ctx.fillRect(p.x - 6, p.y - 4 + bob * 0.4, 12, 3.6);
+      /* 头 */
+      ctx.fillStyle = '#f2c79b';
+      ctx.beginPath(); ctx.arc(p.x, p.y - 21 + bob * 0.4, 8.2, 0, 6.29); ctx.fill();
+      ctx.fillStyle = '#4a3220';
+      ctx.beginPath(); ctx.arc(p.x, p.y - 24.4 + bob * 0.4, 8.2, Math.PI, 6.29); ctx.fill();
+      ctx.fillRect(p.x - 8.2, p.y - 24.6 + bob * 0.4, 16.4, 2.6);
+      /* 手臂 + 工具（朝向 angle） */
+      ctx.save(); ctx.translate(p.x, p.y - 6 + bob * 0.4); ctx.rotate(p.angle);
+      var sw = 0;
+      if (p.swing > 0) sw = Math.sin((0.22 - p.swing) / 0.22 * Math.PI) * 1.5;
+      ctx.rotate(sw - 0.4);
+      ctx.strokeStyle = '#f2c79b'; ctx.lineWidth = 4.6;
+      ctx.beginPath(); ctx.moveTo(4, 2); ctx.lineTo(15, 3); ctx.stroke();
+      if (p.hasAxe) {
+        ctx.strokeStyle = '#8a5a2b'; ctx.lineWidth = 3.6;
+        ctx.beginPath(); ctx.moveTo(13, 3); ctx.lineTo(27, 1); ctx.stroke();
+        ctx.fillStyle = '#9aa0a8';
+        ctx.beginPath(); ctx.moveTo(24, -5); ctx.lineTo(31, 0); ctx.lineTo(24, 5); ctx.closePath(); ctx.fill();
+      } else {
+        ctx.strokeStyle = '#a06a35'; ctx.lineWidth = 3.4;
+        ctx.beginPath(); ctx.moveTo(13, 3); ctx.lineTo(24, 2); ctx.stroke();
+      }
+      if (p.torchOn) {
+        ctx.fillStyle = '#ffb340';
+        ctx.beginPath(); ctx.arc(30, 0, 4.6 + Math.sin(G.time * 13) * 1.1, 0, 6.29); ctx.fill();
+        ctx.fillStyle = '#ff7b24';
+        ctx.beginPath(); ctx.arc(30, 0, 2.6, 0, 6.29); ctx.fill();
+      }
+      ctx.restore();
+    }
+    function hpBar(x, y, w, frac) {
+      ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(x - w / 2, y, w, 5);
+      ctx.fillStyle = frac > 0.4 ? '#7ec850' : '#e5484d';
+      ctx.fillRect(x - w / 2 + 0.5, y + 0.5, (w - 1) * clamp(frac, 0, 1), 4);
+    }
+
+    /* 夜晚灯光 */
+    var lightCv = document.createElement('canvas'), lctx = lightCv.getContext('2d');
+    function drawLighting(ph) {
+      if (ph.dark <= 0.01) return;
+      lightCv.width = W; lightCv.height = H;
+      lctx.clearRect(0, 0, W, H);
+      lctx.fillStyle = 'rgba(7,10,32,' + ph.dark.toFixed(3) + ')';
+      lctx.fillRect(0, 0, W, H);
+      lctx.globalCompositeOperation = 'destination-out';
+      function hole(x, y, r, strength) {
+        var sx = x - G.cam.x, sy = y - G.cam.y;
+        var g = lctx.createRadialGradient(sx, sy, r * 0.15, sx, sy, r);
+        g.addColorStop(0, 'rgba(0,0,0,' + strength + ')');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        lctx.fillStyle = g;
+        lctx.beginPath(); lctx.arc(sx, sy, r, 0, 6.29); lctx.fill();
+      }
+      hole(G.player.x, G.player.y, G.player.torchOn ? 215 : 128, 0.96);
+      for (var i = 0; i < G.structs.length; i++) {
+        var s = G.structs[i];
+        if (s.id === 'campfire') hole(s.x, s.y, 175 + Math.sin(G.time * 9 + s.t) * 9, 0.97);
+      }
+      lctx.globalCompositeOperation = 'source-over';
+      ctx.drawImage(lightCv, 0, 0, W, H);
+      /* 萤火虫 */
+      if (ph.night) {
+        ctx.fillStyle = 'rgba(190,255,140,.8)';
+        for (var fi2 = 0; fi2 < 14; fi2++) {
+          var fx = ((fi2 * 173 + Math.sin(G.time * 0.4 + fi2 * 2.4) * 60 + G.time * 6) % (W + 40));
+          var fy = ((fi2 * 211 + Math.cos(G.time * 0.33 + fi2) * 46) % (H + 40));
+          if (Math.sin(G.time * 1.7 + fi2 * 3.1) > 0.1) { ctx.beginPath(); ctx.arc(fx, fy, 1.7, 0, 6.29); ctx.fill(); }
+        }
+      }
+    }
+
+    var mm = document.getElementById('minimap').getContext('2d');
+    function drawMinimap() {
+      var mw = 236, mh = 184, kx = mw / WORLD.w, ky = mh / WORLD.h;
+      mm.fillStyle = '#51763c'; mm.fillRect(0, 0, mw, mh);
+      mm.fillStyle = '#3d8ab5';
+      mm.beginPath(); mm.ellipse(pond.x * kx, pond.y * ky, pond.rx * kx, pond.ry * ky, 0, 0, 6.29); mm.fill();
+      mm.fillStyle = 'rgba(30,60,25,.55)';
+      G.trees.forEach(function (t) { mm.fillRect(t.x * kx - 1.5, t.y * ky - 1.5, 3, 3); });
+      mm.fillStyle = '#ffb340';
+      G.structs.forEach(function (s) { mm.fillRect(s.x * kx - 2.5, s.y * ky - 2.5, 5, 5); });
+      var ph = phaseInfo();
+      if (ph.night) { mm.fillStyle = '#ff3b30'; G.enemies.forEach(function (w) { mm.beginPath(); mm.arc(w.x * kx, w.y * ky, 3, 0, 6.29); mm.fill(); }); }
+      mm.fillStyle = '#fff';
+      mm.beginPath(); mm.arc(G.player.x * kx, G.player.y * ky, 4, 0, 6.29); mm.fill();
+      mm.strokeStyle = '#241a05'; mm.lineWidth = 1.6;
+      mm.beginPath(); mm.arc(G.player.x * kx, G.player.y * ky, 4, 0, 6.29); mm.stroke();
+    }
+
+    /* ================= HUD / 界面 ================= */
+    var toastTimer = null;
+    function toast(msg, ms) {
+      var el = document.getElementById('toast');
+      el.textContent = msg; el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(function () { el.classList.remove('show'); }, ms || 2600);
+    }
+    var el = {};
+    ['hpFill', 'foodFill', 'stamFill', 'hpNum', 'foodNum', 'stamNum', 'dayNum', 'dayIcon', 'phaseTxt', 'dayFill', 'objective'].forEach(function (id) { el[id] = document.getElementById(id); });
+    function updateHUD(force) {
+      var p = G.player;
+      el.hpFill.style.width = clamp(p.hp, 0, 100) + '%';
+      el.foodFill.style.width = clamp(p.food, 0, 100) + '%';
+      el.stamFill.style.width = clamp(p.stam, 0, 100) + '%';
+      el.hpNum.textContent = Math.ceil(p.hp);
+      el.foodNum.textContent = Math.ceil(p.food);
+      el.stamNum.textContent = Math.ceil(p.stam);
+      var ph = phaseInfo();
+      el.dayNum.textContent = G.day;
+      el.dayIcon.textContent = ph.icon;
+      el.phaseTxt.textContent = ph.label;
+      el.dayFill.style.width = (ph.f * 100) + '%';
+      el.dayFill.style.background = ph.night ? '#8fa3c7' : '#ffd76a';
+      if (p.food < 25 && Math.floor(G.time * 2) % 2 === 0) el.foodFill.style.background = '#e5484d';
+      else el.foodFill.style.background = '';
+    }
+    function updateObjective(ph) {
+      var t = '';
+      if (!G.player.hasAxe && G.inv.wood < 3) t = '🎯 <b>目标</b>：先砍树攒 <b>木材×3</b>、敲石头攒 <b>石头×2</b>，做一把石斧。';
+      else if (!G.player.hasAxe) t = '🎯 <b>目标</b>：材料够了！按 <b>C</b> 打开合成，做一把 <b>石斧</b>。';
+      else if (!G.structs.some(function (s) { return s.id === 'campfire'; }) && G.inv.campfire === 0) t = '🎯 <b>目标</b>：天黑前攒 <b>木材×5 + 石头×3</b>，合成一堆 <b>篝火</b>。';
+      else if (!G.structs.some(function (s) { return s.id === 'campfire'; })) t = '🎯 <b>目标</b>：点快捷栏的 <b>篝火</b>，找块空地放下它。';
+      else if (ph.night) t = '🎯 <b>今夜</b>：待在火光附近，狼不敢靠近火。饿了就吃浆果或烤肉。';
+      else if (G.day >= 2) t = '🎯 <b>第 ' + G.day + ' 天</b>：狼会越来越多。攒木材做木墙围住篝火，抓兔子烤肉吃。';
+      else t = '🎯 <b>目标</b>：篝火有了。再抓只兔子，站在火边按 <b>C</b> 把生肉烤熟。';
+      if (el.objective.innerHTML !== t) el.objective.innerHTML = t;
+    }
+
+    /* 快捷栏 */
+    var hotbarEl = document.getElementById('hotbar');
+    function updateHotbar() {
+      hotbarEl.innerHTML = '';
+      HOTBAR.forEach(function (id, i) {
+        var b = document.createElement('button');
+        b.className = 'slot' + (G.sel === i ? ' sel' : '');
+        b.innerHTML = '<span class="emo">' + ITEMS[id].emo + '</span><span class="nm">' + ITEMS[id].name + '</span>' +
+          '<span class="cnt">' + (G.inv[id] || 0) + '</span><span class="key">' + (i + 1) + '</span>';
+        b.addEventListener('click', function () { selectSlot(i); });
+        hotbarEl.appendChild(b);
+      });
+    }
+    function selectSlot(i) {
+      var id = HOTBAR[i];
+      G.sel = i;
+      if (id === 'berry' || id === 'cookedMeat' || id === 'rawMeat') {
+        eatItem(id);
+        G.placing = null;
+      } else if (id === 'torch') {
+        if ((G.inv.torch || 0) > 0 || G.player.torchOn) {
+          G.player.torchOn = !G.player.torchOn;
+          toast(G.player.torchOn ? '🔦 火把点亮了，夜里看得更远' : '🔦 火把收起来了');
+          SFX.craft();
+        } else toast('还没有火把，按 C 合成一个');
+        G.placing = null;
+      } else {
+        if ((G.inv[id] || 0) > 0) {
+          G.placing = (G.placing === id) ? null : id;
+          if (G.placing) toast('点一下地面，把' + ITEMS[id].name + '放在那里（Esc 取消）');
+        } else {
+          toast('没有' + ITEMS[id].name + '，按 C 先合成');
+          G.placing = null;
+        }
+      }
+      syncPlaceBtn(); updateHotbar();
+    }
+    function eatItem(id) {
+      if ((G.inv[id] || 0) <= 0) { toast('没有' + ITEMS[id].name + '了'); return; }
+      var p = G.player;
+      if (id === 'berry') { p.food = Math.min(100, p.food + 14); p.hp = Math.min(100, p.hp + 2); }
+      else if (id === 'rawMeat') { p.food = Math.min(100, p.food + 10); if (Math.random() < 0.3) { p.hp = Math.max(1, p.hp - 5); floatText(p.x, p.y - 34, '生肉有点闹肚子…', '#ff9d9d'); } }
+      else if (id === 'cookedMeat') { p.food = Math.min(100, p.food + 38); p.hp = Math.min(100, p.hp + 8); }
+      G.inv[id]--; SFX.eat();
+      floatText(p.x, p.y - 34, ITEMS[id].emo + ' 好吃！', '#b7e4a8');
+      updateHotbar();
+    }
+    function syncPlaceBtn() {
+      var b = document.getElementById('placeBtn');
+      if (G && G.placing && document.body.classList.contains('touch')) b.classList.add('show');
+      else b.classList.remove('show');
+    }
+
+    /* 面板 */
+    function togglePanel(id) {
+      var p = document.getElementById(id), was = p.classList.contains('open');
+      closePanels();
+      if (!was) {
+        p.classList.add('open');
+        if (id === 'bagPanel') renderBag();
+        if (id === 'craftPanel') renderCraft();
+      }
+    }
+    function closePanels() {
+      document.querySelectorAll('.panel').forEach(function (x) { x.classList.remove('open'); });
+    }
+    document.querySelectorAll('[data-close]').forEach(function (b) { b.addEventListener('click', closePanels); });
+    function renderBag() {
+      var g = document.getElementById('invGrid'); g.innerHTML = '';
+      Object.keys(ITEMS).forEach(function (id) {
+        var d = document.createElement('div'); d.className = 'inv-item';
+        d.innerHTML = '<div class="emo">' + ITEMS[id].emo + '</div><div class="nm">' + ITEMS[id].name + '</div><div class="ct">× ' + (G.inv[id] || 0) + '</div>';
+        g.appendChild(d);
+      });
+      var tool = document.createElement('div'); tool.className = 'inv-item';
+      tool.innerHTML = '<div class="emo">🪓</div><div class="nm">石斧</div><div class="ct">' + (G.player.hasAxe ? '已装备' : '未制作') + '</div>';
+      g.appendChild(tool);
+    }
+    function needText(need) {
+      return Object.keys(need).map(function (k) {
+        var have = G.inv[k] || 0;
+        return ITEMS[k].emo + ITEMS[k].name + ' ' + have + '/' + need[k];
+      }).join(' · ');
+    }
+    function canAfford(need) { return Object.keys(need).every(function (k) { return (G.inv[k] || 0) >= need[k]; }); }
+    function renderCraft() {
+      var list = document.getElementById('recipeList'); list.innerHTML = '';
+      RECIPES.forEach(function (r) {
+        var row = document.createElement('div'); row.className = 'recipe';
+        var special = '';
+        var ok = canAfford(r.need);
+        if (r.id === 'axe' && G.player.hasAxe) { ok = false; special = '已装备'; }
+        if (r.id === 'cook' && !nearFire(130)) { ok = false; special = '要站在篝火旁'; }
+        row.innerHTML = '<div class="emo">' + r.emo + '</div><div class="info"><b>' + r.name + '</b>' +
+          '<div class="need">' + needText(r.need) + '</div><div class="desc">' + r.desc + '</div></div>';
+        var btn = document.createElement('button');
+        btn.textContent = special || '制作';
+        btn.disabled = !ok;
+        btn.addEventListener('click', function () { craft(r); });
+        row.appendChild(btn);
+        list.appendChild(row);
+      });
+    }
+    function craft(r) {
+      if (!canAfford(r.need)) return;
+      if (r.id === 'cook' && !nearFire(130)) { toast('要站在篝火旁边才能烤肉'); return; }
+      Object.keys(r.need).forEach(function (k) { G.inv[k] -= r.need[k]; });
+      SFX.craft();
+      if (r.id === 'axe') { G.player.hasAxe = true; toast('🪓 石斧做好了！采集和打狼都更快'); document.getElementById('btnAtk').textContent = '🪓'; }
+      else if (r.id === 'cook') { addItemSilent('cookedMeat', 1); toast('🍖 烤肉好了，香！点快捷栏吃掉它'); }
+      else { addItemSilent(r.id, 1); toast(ITEMS[r.id].emo + ' ' + ITEMS[r.id].name + '做好了，在快捷栏里放下它'); }
+      updateHotbar(); renderCraft();
+      if (document.getElementById('bagPanel').classList.contains('open')) renderBag();
+    }
+    function addItemSilent(id, n) { G.inv[id] = (G.inv[id] || 0) + n; }
+
+    /* ================= 流程 ================= */
+    function gameOver(reason) {
+      G.over = true; G.running = false;
+      SFX.die();
+      document.getElementById('overReason').textContent = reason;
+      document.getElementById('ovDays').textContent = G.day;
+      document.getElementById('ovGather').textContent = G.stats.gather;
+      document.getElementById('ovKills').textContent = G.stats.kills;
+      document.getElementById('ovBuilt').textContent = G.stats.built;
+      document.getElementById('overScreen').classList.remove('hidden');
+    }
+    function startGame() {
+      ac();
+      document.getElementById('startScreen').classList.add('hidden');
+      document.getElementById('overScreen').classList.add('hidden');
+      document.getElementById('pauseScreen').classList.add('hidden');
+      closePanels();
+      newGame();
+      G.running = true;
+      toast('🌲 天亮着，抓紧时间——砍树、敲石、找浆果！', 3400);
+    }
+    document.getElementById('btnStart').addEventListener('click', startGame);
+    document.getElementById('btnRestart').addEventListener('click', startGame);
+    document.getElementById('btnResume').addEventListener('click', function () {
+      G.paused = false; document.getElementById('pauseScreen').classList.add('hidden');
+    });
+    document.getElementById('btnPause').addEventListener('click', function () {
+      if (!G || !G.running || G.over) return;
+      G.paused = true; document.getElementById('pauseScreen').classList.remove('hidden');
+    });
+    document.getElementById('btnBag').addEventListener('click', function () { togglePanel('bagPanel'); });
+    document.getElementById('btnCraft').addEventListener('click', function () { togglePanel('craftPanel'); });
+    document.getElementById('btnSound').addEventListener('click', function () {
+      muted = !muted; this.textContent = muted ? '🔇' : '🔊';
+      if (!muted) SFX.pick();
+    });
+
+    /* ================= 主循环 ================= */
+    var lastT = 0;
+    function loop(ts) {
+      requestAnimationFrame(loop);
+      var dt = Math.min((ts - lastT) / 1000 || 0, 0.05);
+      lastT = ts;
+      if (!G) { newGame(); }
+      if (G.running && !G.paused && !G.over) update(dt);
+      draw();
+    }
+    requestAnimationFrame(loop);
+    </script>
+  </body>
+</html>
